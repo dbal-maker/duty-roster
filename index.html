@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>On-Duty Roster Builder</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: Arial, sans-serif; background: #f5f7fa; color: #1a1a1a; }
+.app { max-width: 1200px; margin: 0 auto; padding: 20px; }
+h1 { color: #2F5496; font-size: 24px; margin-bottom: 4px; }
+.subtitle { color: #666; font-size: 13px; margin-bottom: 20px; }
+.controls { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 20px; background: white; padding: 16px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+.controls label { font-weight: bold; font-size: 13px; color: #333; }
+.controls input[type="date"] { padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+.controls select { padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+.btn { padding: 8px 16px; border: none; border-radius: 6px; font-size: 13px; font-weight: bold; cursor: pointer; transition: all 0.15s; }
+.btn-primary { background: #2F5496; color: white; }
+.btn-primary:hover { background: #1e3a6e; }
+.btn-secondary { background: #e8f0fe; color: #2F5496; border: 1px solid #2F5496; }
+.btn-secondary:hover { background: #d0e0fc; }
+.btn-print { background: #4a4a4a; color: white; }
+.btn-print:hover { background: #333; }
+.k-status { padding: 6px 12px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+.k-on { background: #e6f4ea; color: #137333; }
+.k-off { background: #fce8e6; color: #c5221f; }
+
+.week-tabs { display: flex; gap: 4px; margin-bottom: 16px; }
+.week-tab { padding: 8px 16px; border: 1px solid #ddd; border-bottom: none; border-radius: 6px 6px 0 0; background: #eee; cursor: pointer; font-size: 13px; font-weight: bold; color: #666; }
+.week-tab.active { background: white; color: #2F5496; border-color: #2F5496; border-bottom: 2px solid white; margin-bottom: -1px; z-index: 1; }
+
+.roster-container { background: white; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); padding: 20px; margin-bottom: 16px; }
+.roster-title { font-size: 16px; font-weight: bold; color: #2F5496; margin-bottom: 12px; }
+
+table { width: 100%; border-collapse: collapse; }
+th { background: #2F5496; color: white; padding: 10px 8px; font-size: 13px; text-align: center; }
+th:first-child { width: 120px; }
+td { padding: 10px 8px; text-align: center; border: 1px solid #e0e0e0; font-size: 14px; cursor: pointer; transition: all 0.1s; position: relative; }
+td:first-child { background: #f5f5f5; font-weight: bold; font-size: 12px; cursor: default; }
+td:hover:not(:first-child) { background: #f0f4ff; }
+td.selected { background: #bbdefb !important; outline: 2px solid #2F5496; z-index: 1; }
+td.paired { background: #E8F0FE; color: #2F5496; font-weight: bold; }
+td.violation { background: #fce8e6 !important; }
+td.violation::after { content: '⚠'; position: absolute; top: 2px; right: 4px; font-size: 10px; }
+
+.section-title { font-size: 14px; font-weight: bold; margin-top: 16px; margin-bottom: 8px; }
+.section-title.off { color: #666; }
+.section-title.sub { color: #BF8F00; }
+.section-title.nw { color: #C00000; }
+
+.info-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; background: #e0e0e0; border: 1px solid #e0e0e0; border-radius: 4px; overflow: hidden; margin-bottom: 12px; }
+.info-header { background: #D6E4F0; padding: 6px; text-align: center; font-weight: bold; font-size: 12px; }
+.info-cell { background: white; padding: 6px; text-align: center; font-size: 12px; min-height: 28px; }
+.info-cell.off-cell { color: #999; background: #f9f9f9; }
+.info-cell.sub-cell { color: #BF8F00; background: #fffbf0; }
+.info-cell.nw-cell { color: #C00000; background: #fef5f5; }
+
+.slot-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.slot-badge { padding: 4px 10px; background: #f0f4ff; border: 1px solid #d0e0fc; border-radius: 4px; font-size: 12px; }
+
+.violations-panel { background: #fff3f3; border: 1px solid #f5c6c6; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+.violations-panel h3 { color: #c5221f; font-size: 14px; margin-bottom: 8px; }
+.violation-item { font-size: 12px; color: #c5221f; padding: 2px 0; }
+
+.swap-hint { background: #e8f0fe; border: 1px solid #2F5496; border-radius: 6px; padding: 8px 12px; margin-bottom: 12px; font-size: 12px; color: #2F5496; display: flex; align-items: center; gap: 8px; }
+
+.legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 12px; font-size: 11px; color: #666; }
+.legend-item { display: flex; align-items: center; gap: 4px; }
+.legend-swatch { width: 16px; height: 16px; border-radius: 3px; border: 1px solid #ddd; }
+
+@media print {
+  .controls, .btn, .week-tabs, .swap-hint, .violations-panel, .legend, .subtitle { display: none !important; }
+  .app { padding: 0; max-width: none; }
+  .roster-container { box-shadow: none; border: 1px solid #ccc; page-break-inside: avoid; }
+  td { font-size: 12px; padding: 6px 4px; }
+  th { font-size: 11px; padding: 6px 4px; }
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useCallback, useMemo, useEffect } = React;
+
+// ─── TEAM & RULES ───
+const TEAM = ['K','L','D','G','V','E','AT','AI','S','R'];
+const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday'];
+const SLOTS = ['8:30–10:00','10:00–11:30','11:30–1:00','1:00–2:30','2:30–4:00','4:00–5:30'];
+const MENTORS = ['K','D','G'];
+
+// Hard availability: which days each person CANNOT work
+const NOT_WORKING = { S: ['Monday','Tuesday'], L: ['Thursday','Friday'], D: ['Thursday'] };
+// Subpoenas: off roster these days
+const SUBPOENAS = { G: ['Monday','Wednesday'], V: ['Tuesday','Thursday'], D: ['Friday'] };
+
+function getKOffFriday(weekStart) {
+  // K works Friday 8 May 2026. Alternates from there.
+  const anchor = new Date(2026, 4, 8); // 8 May 2026 (works)
+  const diff = Math.round((weekStart.getTime() - anchor.getTime()) / (7 * 864e5));
+  return diff % 2 !== 0; // off on odd weeks from anchor
+}
+
+function getAvailable(day, kOffFri) {
+  return TEAM.filter(p => {
+    if ((NOT_WORKING[p] || []).includes(day)) return false;
+    if ((SUBPOENAS[p] || []).includes(day)) return false;
+    if (p === 'K' && day === 'Friday' && kOffFri) return false;
+    return true;
+  });
+}
+
+function getMentorsForDay(day, kOffFri) {
+  return MENTORS.filter(m => getAvailable(day, kOffFri).includes(m));
+}
+
+// ─── ROSTER GENERATOR ───
+function generateRoster(weekStart, kOffFri, weekIndex) {
+  const roster = {};
+  const dayOff = {};
+
+  // Step 1: Determine available people per day
+  const available = {};
+  DAYS.forEach(day => { available[day] = getAvailable(day, kOffFri); });
+
+  // Step 2: AI is off Monday (standard). Works other days if mentor available.
+  const aiDays = DAYS.filter(d => d !== 'Monday' && getMentorsForDay(d, kOffFri).length > 0);
+
+  // Step 3: Calculate day-off capacity
+  // When AI works: need 7 people (5 solo + 1 pair). When AI off: need 6.
+  const offCapacity = {};
+  DAYS.forEach(day => {
+    const avail = available[day].length;
+    const aiWorks = aiDays.includes(day);
+    const needed = aiWorks ? 7 : 6;
+    offCapacity[day] = Math.max(0, avail - needed);
+  });
+
+  const totalOffSlots = Object.values(offCapacity).reduce((a,b) => a+b, 0);
+
+  // Step 4: Assign days off
+  // AI off Monday always
+  dayOff['Monday'] = dayOff['Monday'] || [];
+  if (available['Monday'].includes('AI')) {
+    dayOff['Monday'].push('AI');
+  }
+
+  DAYS.forEach(d => { if (!dayOff[d]) dayOff[d] = []; });
+
+  // Determine who gets days off based on week pattern
+  const isKWorksFri = !kOffFri;
+  // Full-timers get off in K-works weeks, part-timers in K-off weeks
+  const fullTimers = ['K','E','AT','R'];
+  const partTimers = ['D','G','V','S','L'];
+
+  const priorityGroup = isKWorksFri ? fullTimers : partTimers;
+
+  // Sort days by capacity (assign to days with most room)
+  const daysByCapacity = DAYS.filter(d => offCapacity[d] > 0)
+    .sort((a,b) => offCapacity[b] - offCapacity[a]);
+
+  // Assign off days to priority group first, then others
+  const allCandidates = [...priorityGroup, ...(isKWorksFri ? partTimers : fullTimers)];
+  const assigned = new Set(dayOff['Monday'] || []);
+
+  for (const person of allCandidates) {
+    if (assigned.has(person)) continue;
+    // Find best day for this person's day off
+    for (const day of daysByCapacity) {
+      if (dayOff[day].length >= offCapacity[day]) continue;
+      if (!available[day].includes(person)) continue;
+      // Don't put someone off on a day they're not even available
+      dayOff[day].push(person);
+      assigned.add(person);
+      break;
+    }
+  }
+
+  // Step 5: Build daily rosters
+  DAYS.forEach(day => {
+    const aiWorks = aiDays.includes(day);
+    const offToday = new Set(dayOff[day] || []);
+    const rosterPeople = available[day].filter(p => !offToday.has(p));
+
+    if (aiWorks) {
+      // Pick mentor: prefer rotating mentors across the week
+      const mentors = getMentorsForDay(day, kOffFri).filter(m => rosterPeople.includes(m));
+      const mentor = mentors[0] || 'K'; // fallback
+      const soloPeople = rosterPeople.filter(p => p !== 'AI' && p !== mentor);
+
+      // Assign slots respecting constraints
+      const slots = assignSlots(day, soloPeople, mentor, weekIndex);
+      roster[day] = slots;
+    } else {
+      // No AI pairing
+      const soloPeople = rosterPeople.filter(p => p !== 'AI');
+      const slots = assignSlots(day, soloPeople, null, weekIndex);
+      roster[day] = slots;
+    }
+  });
+
+  return { roster, dayOff };
+}
+
+function assignSlots(day, soloPeople, mentor, weekIndex) {
+  const slots = new Array(6).fill(null);
+  const remaining = [...soloPeople];
+  const paired = mentor ? `AI + ${mentor}` : null;
+
+  // Hard constraint: D not shift 1 on Mon/Tue/Wed
+  // Soft: L Tue shift 2/3/4; L Wed earlier; D Wed earlier; E Thu not 1/5; E Fri not 1
+
+  // Place constrained people first
+  if (day === 'Tuesday') {
+    const lIdx = remaining.indexOf('L');
+    if (lIdx >= 0) {
+      remaining.splice(lIdx, 1);
+      slots[1] = 'L'; // shift 2
+    }
+  }
+  if (day === 'Wednesday') {
+    const lIdx = remaining.indexOf('L');
+    if (lIdx >= 0) {
+      remaining.splice(lIdx, 1);
+      slots[0] = 'L'; // shift 1 (earliest)
+    }
+    const dIdx = remaining.indexOf('D');
+    if (dIdx >= 0) {
+      remaining.splice(dIdx, 1);
+      // D earlier on Wed but not shift 1. If paired, put pair in slot 1 and D in slot 2.
+      if (paired && paired.includes('D')) {
+        // D is mentor, pair goes in slot 1 or 2
+        if (slots[1] === null) { /* will be placed with pair logic */ }
+      } else {
+        const dSlot = slots[0] === null ? (paired ? 1 : 1) : 1;
+        if (slots[dSlot] === null) slots[dSlot] = 'D';
+        else if (slots[2] === null) slots[2] = 'D';
+        else remaining.push('D'); // fallback
+      }
+    }
+  }
+
+  // E preferences
+  const eIdx = remaining.indexOf('E');
+  if (eIdx >= 0) {
+    remaining.splice(eIdx, 1);
+    let eSlot = null;
+    if (day === 'Thursday') {
+      // Not shift 1 (idx 0) or shift 5 (idx 4)
+      eSlot = [1, 2, 3, 5].find(i => slots[i] === null);
+    } else if (day === 'Friday') {
+      // Not shift 1
+      eSlot = [1, 2, 3, 4, 5].find(i => slots[i] === null);
+    } else {
+      // Prefer earlier but vary: use weekIndex to rotate
+      const earlySlots = [0, 1, 2].filter(i => slots[i] === null);
+      const midSlots = [3, 4].filter(i => slots[i] === null);
+      // Give E a mid slot sometimes
+      if (day === 'Wednesday' || (weekIndex % 2 === 0 && day === 'Monday')) {
+        eSlot = midSlots[0] || earlySlots[0];
+      } else {
+        eSlot = earlySlots[0] || midSlots[0];
+      }
+    }
+    if (eSlot !== null && eSlot !== undefined) slots[eSlot] = 'E';
+    else remaining.push('E');
+  }
+
+  // Place AI pair
+  if (paired) {
+    // Try to place in an early-mid slot (avoid last)
+    let pairSlot = [2, 3, 1, 0, 4].find(i => slots[i] === null);
+    if (paired.includes('D') && ['Monday','Tuesday','Wednesday'].includes(day)) {
+      // D can't be shift 1
+      pairSlot = [1, 2, 3, 4].find(i => slots[i] === null);
+    }
+    if (pairSlot !== null && pairSlot !== undefined) slots[pairSlot] = paired;
+  }
+
+  // D not shift 1 on Mon/Tue/Wed - ensure D isn't placed in slot 0
+  const dIdxRemaining = remaining.indexOf('D');
+  if (dIdxRemaining >= 0 && ['Monday','Tuesday','Wednesday'].includes(day)) {
+    remaining.splice(dIdxRemaining, 1);
+    const dSlot = [4, 5, 3, 2, 1].find(i => slots[i] === null);
+    if (dSlot !== null && dSlot !== undefined) slots[dSlot] = 'D';
+    else remaining.push('D');
+  }
+
+  // Fill remaining slots, trying to spread last shifts (slot 6 = idx 5)
+  // Prefer K for last shift (no limit), otherwise rotate
+  const kIdx = remaining.indexOf('K');
+  if (kIdx >= 0 && slots[5] === null) {
+    // Only put K in last slot sometimes to share the load
+    if (weekIndex % 3 === 0 || remaining.length <= 2) {
+      // don't always force K into last
+    }
+  }
+
+  // Fill remaining empty slots
+  const emptySlots = [];
+  for (let i = 0; i < 6; i++) {
+    if (slots[i] === null) emptySlots.push(i);
+  }
+
+  // Shuffle remaining to add variety across weeks
+  const shuffled = [...remaining];
+  // Simple seed-based shuffle using weekIndex and day
+  const seed = weekIndex * 7 + DAYS.indexOf(day);
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = (seed * (i + 1) * 31 + 7) % (i + 1);
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  for (let i = 0; i < Math.min(emptySlots.length, shuffled.length); i++) {
+    slots[emptySlots[i]] = shuffled[i];
+  }
+
+  // Post-check: if D ended up in slot 0 on Mon/Tue/Wed, swap with someone
+  if (['Monday','Tuesday','Wednesday'].includes(day) && slots[0] && slots[0].includes('D') && !slots[0].includes('+')) {
+    for (let i = 1; i < 6; i++) {
+      if (slots[i] && !slots[i].includes('+') && !slots[i].includes('D')) {
+        // Don't swap if it would put L in a bad slot on Tue
+        if (day === 'Tuesday' && slots[i] === 'L' && ![1,2,3].includes(0)) continue;
+        [slots[0], slots[i]] = [slots[i], slots[0]];
+        break;
+      }
+    }
+  }
+
+  return slots;
+}
+
+// ─── VALIDATION ───
+function validateRoster(roster, dayOff, kOffFri) {
+  const errors = [];
+  const available = {};
+  DAYS.forEach(day => { available[day] = getAvailable(day, kOffFri); });
+
+  DAYS.forEach(day => {
+    const slots = roster[day];
+    if (!slots) return;
+
+    // Get all people rostered
+    const people = [];
+    slots.forEach((entry, idx) => {
+      if (!entry) return;
+      entry.split(' + ').map(s => s.trim()).forEach(p => people.push({ person: p, slot: idx }));
+    });
+
+    const names = people.map(p => p.person);
+
+    // Check: 6 slots filled
+    const filledSlots = slots.filter(s => s !== null && s !== '').length;
+    if (filledSlots !== 6) errors.push({ day, slot: -1, msg: `${filledSlots}/6 slots filled` });
+
+    // Check: no duplicates
+    const unique = new Set(names);
+    if (unique.size !== names.length) errors.push({ day, slot: -1, msg: 'Duplicate person' });
+
+    // Check: availability
+    names.forEach(n => {
+      if (!available[day].includes(n)) {
+        errors.push({ day, slot: -1, msg: `${n} not available ${day}` });
+      }
+    });
+
+    // Check: AI pairing
+    const aiEntry = people.find(p => p.person === 'AI');
+    if (aiEntry) {
+      const slotEntry = slots[aiEntry.slot];
+      const parts = slotEntry.split(' + ').map(s => s.trim());
+      if (parts.length !== 2) {
+        errors.push({ day, slot: aiEntry.slot, msg: 'AI must be paired with a mentor' });
+      } else {
+        const mentor = parts.find(p => p !== 'AI');
+        if (!MENTORS.includes(mentor)) {
+          errors.push({ day, slot: aiEntry.slot, msg: `AI paired with ${mentor} (must be K, D, or G)` });
+        }
+      }
+    }
+
+    // Check: D not shift 1 on Mon/Tue/Wed
+    if (['Monday','Tuesday','Wednesday'].includes(day)) {
+      const s0 = slots[0] || '';
+      if (s0.split(' + ').map(s=>s.trim()).includes('D')) {
+        errors.push({ day, slot: 0, msg: 'D cannot do shift 1 on ' + day });
+      }
+    }
+
+    // Check: L on Tue
+    if (day === 'Tuesday') {
+      const lSlot = people.find(p => p.person === 'L');
+      if (lSlot && ![1,2,3].includes(lSlot.slot)) {
+        errors.push({ day, slot: lSlot.slot, msg: 'L should be shift 2, 3, or 4 on Tuesday' });
+      }
+    }
+
+    // Check: L on Wed earlier
+    if (day === 'Wednesday') {
+      const lSlot = people.find(p => p.person === 'L');
+      if (lSlot && lSlot.slot > 2) {
+        errors.push({ day, slot: lSlot.slot, msg: 'L should have earlier shift on Wednesday' });
+      }
+    }
+
+    // Check: D on Wed earlier
+    if (day === 'Wednesday') {
+      const dSlot = people.find(p => p.person === 'D');
+      if (dSlot && dSlot.slot > 2) {
+        errors.push({ day, slot: dSlot.slot, msg: 'D should have earlier shift on Wednesday' });
+      }
+    }
+
+    // Check: E on Thu not shift 1 or 5
+    if (day === 'Thursday') {
+      const eSlot = people.find(p => p.person === 'E');
+      if (eSlot && (eSlot.slot === 0 || eSlot.slot === 4)) {
+        errors.push({ day, slot: eSlot.slot, msg: `E cannot do shift ${eSlot.slot + 1} on Thursday` });
+      }
+    }
+
+    // Check: E on Fri not shift 1
+    if (day === 'Friday') {
+      const eSlot = people.find(p => p.person === 'E');
+      if (eSlot && eSlot.slot === 0) {
+        errors.push({ day, slot: 0, msg: 'E cannot do shift 1 on Friday' });
+      }
+    }
+  });
+
+  // Check: last shift distribution
+  const lastShiftCount = {};
+  TEAM.forEach(p => { lastShiftCount[p] = 0; });
+  DAYS.forEach(day => {
+    const last = roster[day]?.[5];
+    if (last) {
+      last.split(' + ').map(s=>s.trim()).forEach(p => { lastShiftCount[p] = (lastShiftCount[p]||0) + 1; });
+    }
+  });
+  Object.entries(lastShiftCount).forEach(([p, count]) => {
+    if (p === 'K') return;
+    if (count > 2) errors.push({ day: 'All', slot: 5, msg: `${p} has ${count} last shifts (max 2 if pressed)` });
+    else if (count > 1) errors.push({ day: 'All', slot: 5, msg: `${p} has ${count} last shifts (pressed)`, warning: true });
+  });
+
+  // Check: E variety
+  const eSlots = [];
+  DAYS.forEach(day => {
+    const slots = roster[day] || [];
+    slots.forEach((entry, idx) => {
+      if (entry && entry.split(' + ').map(s=>s.trim()).includes('E')) eSlots.push(idx);
+    });
+  });
+  if (eSlots.length > 0 && eSlots.every(s => s <= 2)) {
+    errors.push({ day: 'All', slot: -1, msg: 'E has all early shifts — needs at least 1 shift 4+', warning: true });
+  }
+
+  return errors;
+}
+
+// ─── EXCEL EXPORT ───
+function exportToExcel(weeks) {
+  const wb = XLSX.utils.book_new();
+
+  weeks.forEach(({ roster, dayOff, title, kOffFri }, wi) => {
+    const data = [];
+    data.push([`On-Duty Roster — ${title}`]);
+    data.push([]);
+    data.push(['Time Slot', ...DAYS]);
+
+    SLOTS.forEach((slot, si) => {
+      const row = [slot];
+      DAYS.forEach(day => { row.push(roster[day]?.[si] || ''); });
+      data.push(row);
+    });
+
+    data.push([]);
+    data.push(['Day Off Roster', ...DAYS]);
+    const maxOff = Math.max(...DAYS.map(d => (dayOff[d]||[]).length), 1);
+    for (let i = 0; i < maxOff; i++) {
+      const row = [''];
+      DAYS.forEach(day => { row.push((dayOff[day]||[])[i] || ''); });
+      data.push(row);
+    }
+
+    data.push([]);
+    data.push(['Subpoenas', ...DAYS]);
+    const subRow = [''];
+    DAYS.forEach(day => {
+      const subs = Object.entries(SUBPOENAS).filter(([p, days]) => days.includes(day)).map(([p]) => p);
+      subRow.push(subs.join(', '));
+    });
+    data.push(subRow);
+
+    data.push([]);
+    data.push(['Not Working', ...DAYS]);
+    const nwRow = [''];
+    DAYS.forEach(day => {
+      const nw = Object.entries(NOT_WORKING).filter(([p, days]) => days.includes(day)).map(([p]) => p);
+      if (day === 'Friday' && kOffFri) nw.push('K');
+      nwRow.push(nw.join(', '));
+    });
+    data.push(nwRow);
+
+    const ws = XLSX.utils.aoa_to_sheet(data);
+    ws['!cols'] = [{ wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }];
+    XLSX.utils.book_append_sheet(wb, ws, `Week ${wi+1}`);
+  });
+
+  XLSX.writeFile(wb, 'On_Duty_Roster.xlsx');
+}
+
+// ─── MAIN APP ───
+function App() {
+  const [weekStart, setWeekStart] = useState('2026-05-04');
+  const [numWeeks, setNumWeeks] = useState(3);
+  const [weeks, setWeeks] = useState([]);
+  const [activeWeek, setActiveWeek] = useState(0);
+  const [selectedCell, setSelectedCell] = useState(null); // { week, day, slot }
+
+  const parsedStart = useMemo(() => {
+    const [y,m,d] = weekStart.split('-').map(Number);
+    return new Date(y, m-1, d);
+  }, [weekStart]);
+
+  const generate = useCallback(() => {
+    const result = [];
+    for (let w = 0; w < numWeeks; w++) {
+      const ws = new Date(parsedStart);
+      ws.setDate(ws.getDate() + w * 7);
+      const we = new Date(ws);
+      we.setDate(we.getDate() + 4);
+      const kOff = getKOffFriday(ws);
+      const { roster, dayOff } = generateRoster(ws, kOff, w);
+      const startStr = ws.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+      const endStr = we.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+      result.push({
+        roster, dayOff, kOffFri: kOff,
+        title: `${startStr} – ${endStr} (K ${kOff ? 'off' : 'works'} Fri)`,
+        weekStart: new Date(ws),
+      });
+    }
+    setWeeks(result);
+    setActiveWeek(0);
+    setSelectedCell(null);
+  }, [parsedStart, numWeeks]);
+
+  useEffect(() => { generate(); }, []);
+
+  const handleCellClick = (weekIdx, day, slot) => {
+    if (!selectedCell) {
+      setSelectedCell({ week: weekIdx, day, slot });
+      return;
+    }
+    if (selectedCell.week === weekIdx && selectedCell.day === day && selectedCell.slot === slot) {
+      setSelectedCell(null);
+      return;
+    }
+    // Swap
+    if (selectedCell.week === weekIdx) {
+      const newWeeks = [...weeks];
+      const w = { ...newWeeks[weekIdx] };
+      const r = {};
+      DAYS.forEach(d => { r[d] = [...w.roster[d]]; });
+
+      const a = r[selectedCell.day][selectedCell.slot];
+      const b = r[day][slot];
+      r[selectedCell.day][selectedCell.slot] = b;
+      r[day][slot] = a;
+      w.roster = r;
+      newWeeks[weekIdx] = w;
+      setWeeks(newWeeks);
+    }
+    setSelectedCell(null);
+  };
+
+  const activeWeekData = weeks[activeWeek];
+  const violations = activeWeekData ? validateRoster(activeWeekData.roster, activeWeekData.dayOff, activeWeekData.kOffFri) : [];
+  const errorViolations = violations.filter(v => !v.warning);
+  const warningViolations = violations.filter(v => v.warning);
+
+  // Build violation lookup for cell highlighting
+  const violationCells = new Set();
+  violations.filter(v => !v.warning && v.slot >= 0).forEach(v => {
+    violationCells.add(`${v.day}-${v.slot}`);
+  });
+
+  // Slot counts
+  const slotCounts = {};
+  if (activeWeekData) {
+    TEAM.forEach(p => { slotCounts[p] = 0; });
+    DAYS.forEach(day => {
+      (activeWeekData.roster[day] || []).forEach(entry => {
+        if (!entry) return;
+        entry.split(' + ').map(s=>s.trim()).forEach(p => {
+          slotCounts[p] = (slotCounts[p]||0) + 1;
+        });
+      });
+    });
+  }
+
+  // Subpoenas and not-working for display
+  const getSubpoenas = (day) => Object.entries(SUBPOENAS).filter(([p,ds]) => ds.includes(day)).map(([p]) => p);
+  const getNotWorking = (day, kOff) => {
+    const nw = Object.entries(NOT_WORKING).filter(([p,ds]) => ds.includes(day)).map(([p]) => p);
+    if (day === 'Friday' && kOff) nw.push('K');
+    return nw;
+  };
+
+  return (
+    <div className="app">
+      <h1>On-Duty Roster Builder</h1>
+      <p className="subtitle">Auto-generate rosters with constraints, then click two cells to swap. Violations highlighted in real time.</p>
+
+      <div className="controls">
+        <div>
+          <label>Week starting</label><br/>
+          <input type="date" value={weekStart} onChange={e => setWeekStart(e.target.value)} />
+        </div>
+        <div>
+          <label>Weeks</label><br/>
+          <select value={numWeeks} onChange={e => setNumWeeks(Number(e.target.value))}>
+            <option value={1}>1 week</option>
+            <option value={2}>2 weeks</option>
+            <option value={3}>3 weeks</option>
+            <option value={4}>4 weeks</option>
+          </select>
+        </div>
+        <button className="btn btn-primary" onClick={generate}>Generate Roster</button>
+        {weeks.length > 0 && (
+          <>
+            <button className="btn btn-secondary" onClick={() => exportToExcel(weeks)}>Export Excel</button>
+            <button className="btn btn-print" onClick={() => window.print()}>Print</button>
+          </>
+        )}
+        {activeWeekData && (
+          <span className={`k-status ${activeWeekData.kOffFri ? 'k-off' : 'k-on'}`}>
+            K {activeWeekData.kOffFri ? 'OFF' : 'WORKS'} Friday
+          </span>
+        )}
+      </div>
+
+      {weeks.length > 1 && (
+        <div className="week-tabs">
+          {weeks.map((w, i) => (
+            <div key={i} className={`week-tab ${i === activeWeek ? 'active' : ''}`}
+                 onClick={() => { setActiveWeek(i); setSelectedCell(null); }}>
+              Week {i+1}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {selectedCell && (
+        <div className="swap-hint">
+          <strong>Selected:</strong> {DAYS[DAYS.indexOf(selectedCell.day)]} slot {selectedCell.slot + 1}
+          ({activeWeekData?.roster[selectedCell.day]?.[selectedCell.slot] || '?'})
+          — Click another cell to swap, or click again to deselect.
+        </div>
+      )}
+
+      {errorViolations.length > 0 && (
+        <div className="violations-panel">
+          <h3>⚠ Constraint Violations ({errorViolations.length})</h3>
+          {errorViolations.map((v, i) => (
+            <div key={i} className="violation-item">• {v.day}: {v.msg}</div>
+          ))}
+        </div>
+      )}
+
+      {warningViolations.length > 0 && (
+        <div className="violations-panel" style={{background:'#fff8e1', borderColor:'#ffe082'}}>
+          <h3 style={{color:'#f57f17'}}>⚡ Warnings ({warningViolations.length})</h3>
+          {warningViolations.map((v, i) => (
+            <div key={i} className="violation-item" style={{color:'#f57f17'}}>• {v.day}: {v.msg}</div>
+          ))}
+        </div>
+      )}
+
+      {activeWeekData && (
+        <div className="roster-container">
+          <div className="roster-title">{activeWeekData.title}</div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Time Slot</th>
+                {DAYS.map(d => <th key={d}>{d}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {SLOTS.map((slot, si) => (
+                <tr key={si}>
+                  <td>{slot}</td>
+                  {DAYS.map(d => {
+                    const val = activeWeekData.roster[d]?.[si] || '';
+                    const isPaired = val.includes('+');
+                    const isSelected = selectedCell?.week === activeWeek && selectedCell?.day === d && selectedCell?.slot === si;
+                    const isViolation = violationCells.has(`${d}-${si}`);
+                    let cls = '';
+                    if (isPaired) cls += ' paired';
+                    if (isSelected) cls += ' selected';
+                    if (isViolation) cls += ' violation';
+                    return (
+                      <td key={d} className={cls.trim()}
+                          onClick={() => handleCellClick(activeWeek, d, si)}>
+                        {val}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <div className="section-title off">Day Off Roster</div>
+          <div className="info-grid">
+            {DAYS.map(d => <div key={d} className="info-header">{d}</div>)}
+            {(() => {
+              const maxOff = Math.max(...DAYS.map(d => (activeWeekData.dayOff[d]||[]).length), 1);
+              const rows = [];
+              for (let i = 0; i < maxOff; i++) {
+                DAYS.forEach(d => {
+                  rows.push(<div key={`${d}-${i}`} className="info-cell off-cell">{(activeWeekData.dayOff[d]||[])[i] || ''}</div>);
+                });
+              }
+              return rows;
+            })()}
+          </div>
+
+          <div className="section-title sub">Subpoenas</div>
+          <div className="info-grid">
+            {DAYS.map(d => <div key={d} className="info-header">{d}</div>)}
+            {DAYS.map(d => <div key={d} className="info-cell sub-cell">{getSubpoenas(d).join(', ')}</div>)}
+          </div>
+
+          <div className="section-title nw">Not Working</div>
+          <div className="info-grid">
+            {DAYS.map(d => <div key={d} className="info-header">{d}</div>)}
+            {DAYS.map(d => <div key={d} className="info-cell nw-cell">{getNotWorking(d, activeWeekData.kOffFri).join(', ')}</div>)}
+          </div>
+
+          <div className="section-title" style={{color:'#2F5496'}}>Slots This Week</div>
+          <div className="slot-summary">
+            {TEAM.map(p => (
+              <span key={p} className="slot-badge"><strong>{p}</strong>: {slotCounts[p] || 0}</span>
+            ))}
+          </div>
+
+          <div className="legend">
+            <div className="legend-item"><div className="legend-swatch" style={{background:'#E8F0FE',border:'1px solid #2F5496'}}></div> AI + Mentor (paired)</div>
+            <div className="legend-item"><div className="legend-swatch" style={{background:'#bbdefb'}}></div> Selected for swap</div>
+            <div className="legend-item"><div className="legend-swatch" style={{background:'#fce8e6'}}></div> Constraint violation</div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.render(<App />, document.getElementById('root'));
+</script>
+</body>
+</html>
